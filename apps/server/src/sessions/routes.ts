@@ -13,6 +13,7 @@ import { HttpError } from '../http/errors';
 import { SseStream } from '../http/sse';
 import { listSegments } from '../segments/repository';
 import type { DeviceControl } from '../device/control';
+import type { EngineMonitor } from '../device/engine';
 import type { SessionManager, SessionSubscriber } from './manager';
 import { findSession, listFinishedSessions } from './repository';
 
@@ -69,10 +70,12 @@ function sseEventId(message: SessionStreamMessage): string | undefined {
 }
 
 // 히스토리(목록, 상세)는 DB만 읽으므로 pool로 직접 읽는다. 시작·종료·스트림은 SessionManager가 맡는다.
+// 스트림은 기기 엔진 상태(engine)도 함께 보낸다 (T37).
 // control이 있으면 시작·종료를 기기에 맡긴다 (HW-2).
 export function createSessionRouter(
   pool: Pool,
   sessions: SessionManager,
+  engine: EngineMonitor,
   control: DeviceControl | null = null,
 ): Router {
   const router = express.Router();
@@ -135,7 +138,14 @@ export function createSessionRouter(
     };
     // 진행 중인 세션이 아니면 404나 409를 던진다. 아직 헤더를 보내지 않아 에러 JSON으로 응답된다.
     const unsubscribe = await sessions.subscribe(id, subscriber, afterSegmentId);
-    res.on('close', unsubscribe);
+    // 엔진 상태는 알고 있으면 지금까지의 final 뒤에 한 번, 그 뒤로 바뀔 때마다 보낸다 (T37). 닫힌 뒤에는 보내지 않는다.
+    const unwatch = engine.watch((status) =>
+      stream.send({ type: 'engine', engine: status } satisfies SessionStreamMessage),
+    );
+    res.on('close', () => {
+      unsubscribe();
+      unwatch();
+    });
     stream.start();
   });
 

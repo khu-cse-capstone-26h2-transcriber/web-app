@@ -2,7 +2,7 @@
 // 좁은 화면은 위쪽 막대(메뉴 버튼, 브랜드, 서버 상태)를 두고 같은 사이드바를 서랍으로 연다.
 // 틀은 화면 높이를 채우고, 화면 영역(main)만 스크롤한다. 녹음 화면은 이 높이를 자막 영역으로 나눠 쓴다.
 // 진행 중인 녹음도 틀이 갖고 있어, 어느 화면에서나 사이드바에 '녹음 중'을 보인다(T39).
-import { APP_NAME, type Session } from '@app/shared';
+import { APP_NAME, type EngineStatus, type Session } from '@app/shared';
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useActiveSessionPolling } from '../api/useActiveSessionPolling';
@@ -26,6 +26,8 @@ export interface LayoutContext {
   historyRound: number;
   // 기기에 물리 녹음 버튼이 있는지(T43). false면 녹음 화면의 웹 버튼이 주 제어라 크게 보인다.
   deviceButton: boolean;
+  // 기기 받아쓰기 엔진의 마지막 상태(/health, T37). 모르거나 서버 확인이 실패하면 null이다.
+  engine: EngineStatus | null;
 }
 
 export function Layout() {
@@ -70,6 +72,7 @@ export function Layout() {
     reportActiveSession,
     historyRound,
     deviceButton,
+    engine: health.status === 'success' ? health.data.engine : null,
   };
 
   // 좁은 화면의 서랍. 닫으면 키보드 초점을 메뉴 버튼으로 돌려준다.

@@ -9,6 +9,7 @@
 // 그때 다른 세션이 진행 중이면(끊긴 사이에 기기가 새 세션을 시작함 등) 그 세션을 onEnded에 함께 넘긴다(T20).
 import {
   STREAM_HEARTBEAT_MS,
+  type EngineStatus,
   type Session,
   type SessionStreamMessage,
   type SttEvent,
@@ -44,6 +45,8 @@ export type StreamConnection =
 export interface SessionStream {
   transcript: TranscriptState;
   connection: StreamConnection;
+  // 기기 받아쓰기 엔진의 마지막 상태(T37). 이 스트림에서 받은 적이 없으면 null이다(mock 등).
+  engine: EngineStatus | null;
   // 다음 시도를 기다리는 중이면 바로 시도한다. 시도하는 중이거나 연결돼 있으면 아무것도 하지 않는다.
   reconnectNow: () => void;
 }
@@ -81,6 +84,7 @@ export function useSessionStream(
 ): SessionStream {
   const [transcript, setTranscript] = useState<TranscriptState>(EMPTY);
   const [connection, setConnection] = useState<StreamConnection>({ status: 'connecting' });
+  const [engine, setEngine] = useState<EngineStatus | null>(null);
   // onEnded가 바뀌어도 다시 접속하지 않도록 최신 함수만 ref에 둔다.
   const onEndedRef = useRef(onEnded);
   onEndedRef.current = onEnded;
@@ -90,6 +94,7 @@ export function useSessionStream(
   useEffect(() => {
     setTranscript(EMPTY);
     setConnection({ status: 'connecting' });
+    setEngine(null);
     if (sessionId === null) return;
     const id = sessionId;
 
@@ -136,6 +141,11 @@ export function useSessionStream(
         watchSilence();
         const message = JSON.parse(event.data) as SessionStreamMessage;
         if (message.type === 'heartbeat') return;
+        if (message.type === 'engine') {
+          // 다시 접속하면 서버가 지금 상태를 다시 보낸다. 끊긴 동안에는 직전 값을 둔다.
+          setEngine(message.engine);
+          return;
+        }
         if (message.type === 'ended') {
           // 서버가 곧 스트림을 닫는다. 그 전에 닫아야 끊긴 것으로 보지 않는다.
           finish();
@@ -194,5 +204,5 @@ export function useSessionStream(
 
   const reconnectNow = useCallback(() => reconnectNowRef.current?.(), []);
 
-  return { transcript, connection, reconnectNow };
+  return { transcript, connection, engine, reconnectNow };
 }

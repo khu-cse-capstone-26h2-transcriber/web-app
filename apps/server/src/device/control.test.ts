@@ -27,9 +27,11 @@ vi.spyOn(console, 'log').mockImplementation(() => {});
 const idleAdapter = (): SttAdapter => ({ start: async () => {}, stop: async () => {} });
 
 // session start / session stop만 아는 가짜 데몬. 같은 번호를 다시 쓰지 않는다.
+// busy면 대기열이 찬 데몬처럼 session start에 BUSY로 답한다 (T37).
 class FakeDaemon {
   readonly socketPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ctl-')), 'ctrl.sock');
   open: string | null = null;
+  busy = false;
   commands: string[] = [];
   onStart: ((id: string) => void) | undefined;
   private next = 1;
@@ -37,7 +39,9 @@ class FakeDaemon {
     socket.on('data', (chunk) => {
       const command = chunk.toString('utf8').trim();
       this.commands.push(command);
-      if (command === 'session start') {
+      if (command === 'session start' && this.busy) {
+        socket.end('BUSY backend queue full\n');
+      } else if (command === 'session start') {
         if (!this.open) {
           this.open = `sess-test-${this.next++}`;
           this.onStart?.(this.open);
@@ -132,6 +136,15 @@ describe('DeviceControl.start', () => {
     expect(second.id).not.toBe(first.id);
     expect(daemon.commands).toEqual(['session start', 'session start', 'session stop', 'session start']);
     expect(ingest.sessionIdOf('sess-test-2')).toBe(second.id);
+  });
+
+  it('데몬이 BUSY로 답하면 503 DEVICE_BUSY로 알리고 서버 세션을 만들지 않는다', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    daemon.busy = true;
+    await expect(control.start()).rejects.toMatchObject({ status: 503, code: 'DEVICE_BUSY' });
+    expect(manager.getActive()).toBeNull();
+    expect(insertSession).not.toHaveBeenCalled();
+    errorLog.mockRestore();
   });
 });
 

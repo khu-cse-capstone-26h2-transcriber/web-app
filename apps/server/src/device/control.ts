@@ -66,6 +66,16 @@ export class DeviceControl {
         '기기에 연결하지 못했습니다. 기기의 녹음 프로그램이 켜져 있는지 확인해 주세요',
       );
     }
+    if (reply.startsWith('BUSY')) {
+      // 데몬이 서버로 보낼 대기열에 세션 시작·/end 자리를 잡지 못했다(BUSY backend queue full, HW-5).
+      // 서버가 오래 꺼져 있었거나 DB 장애로 결과가 밀린 때라, 잠시 뒤 다시 하면 된다 (T37).
+      console.error(`[device] ${command} → 바쁨: ${reply}`);
+      throw new HttpError(
+        503,
+        'DEVICE_BUSY',
+        '기기에 서버로 보내지 못한 결과가 밀려 있습니다. 잠시 뒤 다시 시도해 주세요',
+      );
+    }
     if (!reply.startsWith('OK')) {
       console.error(`[device] ${command} → 거절: ${reply}`);
       throw new HttpError(502, 'DEVICE_ERROR', `기기가 거절했습니다: ${reply}`);

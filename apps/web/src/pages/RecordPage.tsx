@@ -4,6 +4,8 @@
 // 녹음하지 않는 동안 2초마다 진행 중인 녹음을 확인해, 기기 버튼으로 시작한 녹음도 새로고침 없이 보인다(T20).
 // 녹음 중에는 위쪽 상태 줄 아래에 실시간 자막(T14)을 보인다. 어디서 끝냈든 녹음이 끝나면 히스토리 상세로 간다.
 // 자막 스트림이 끊기면 맨 위에 배너를 띄우고 다시 연결한다(T15). 끊긴 사이에 끝났어도 히스토리 상세로 간다.
+// 기기 받아쓰기 엔진이 끊기거나 오류가 나면 녹음 중에는 맨 위 배너(스트림), 대기 중에는 시작 버튼 아래 안내(/health)로 알린다.
+// 시작 버튼은 막지 않는다(T37).
 // 다만 끊긴 사이에 다른 녹음이 시작됐으면(기기 세션이 웹 버튼 녹음을 중단시킴 등) 그 녹음을 이어 보인다(T20).
 // '녹음 종료'를 누른 뒤에는 늘 히스토리 상세로 간다.
 // 이 화면에 있는 동안은 지금 녹음 상태를 틀(Layout)에 알려, 사이드바가 따로 확인하지 않고 이 값을 쓴다(T39).
@@ -16,6 +18,7 @@ import { getActiveSession, startSession, stopSession } from '../api/endpoints';
 import { useSessionStream } from '../api/useSessionStream';
 import { ConnectionBanner } from '../components/ConnectionBanner';
 import { ElapsedTime } from '../components/ElapsedTime';
+import { EngineBanner } from '../components/EngineBanner';
 import { MicIcon, StopIcon } from '../components/icons';
 import type { LayoutContext } from '../components/Layout';
 import { Transcript } from '../components/Transcript';
@@ -60,7 +63,7 @@ function NoticeText({ notice }: { notice: Notice }) {
 
 export function RecordPage() {
   const navigate = useNavigate();
-  const { recheckServer, reportActiveSession, deviceButton } = useOutletContext<LayoutContext>();
+  const { recheckServer, reportActiveSession, deviceButton, engine } = useOutletContext<LayoutContext>();
   const [phase, setPhase] = useState<Phase>({ kind: 'checking' });
   // 시작·종료가 실패했거나 예상과 다른 상태를 만났을 때 보여 줄 문구.
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -111,6 +114,15 @@ export function RecordPage() {
   useEffect(() => {
     if (reconnected) recheckServer();
   }, [reconnected, recheckServer]);
+
+  // 녹음 중 스트림으로 엔진 상태가 바뀌면 서버 상태도 바로 다시 확인해, 사이드바의 엔진 줄이 따라오게 한다(T37).
+  const streamEngineState = stream.engine?.state;
+  useEffect(() => {
+    if (streamEngineState) recheckServer();
+  }, [streamEngineState, recheckServer]);
+
+  // 대기 중 엔진이 연결되지 않았다고 알려 왔는지(/health). 시작은 막지 않고 안내만 한다(T37).
+  const engineDown = engine?.state === 'disconnected' || engine?.state === 'error';
 
   // 서버에 진행 중인 녹음이 있는지 확인한다. 화면을 열 때와, 시작·종료가 409로 실패했을 때 부른다.
   const checkActive = useCallback(async (signal?: AbortSignal) => {
@@ -219,7 +231,11 @@ export function RecordPage() {
     <section className="flex min-h-0 flex-1 flex-col">
       <h1 className="sr-only">녹음</h1>
       {streamSessionId !== null && (
-        <ConnectionBanner connection={stream.connection} onReconnectNow={stream.reconnectNow} />
+        // 두 배너를 묶어 맨 위에 붙인다. 실시간 연결 배너가 위, 엔진 배너가 아래다(T37).
+        <div className="sticky top-0 z-10 flex-none">
+          <ConnectionBanner connection={stream.connection} onReconnectNow={stream.reconnectNow} />
+          <EngineBanner key={streamSessionId} engine={stream.engine} />
+        </div>
       )}
 
       {live ? (
@@ -304,6 +320,12 @@ export function RecordPage() {
                   </>
                 )}
               </button>
+              {engineDown && (
+                <p role="status" className="max-w-[440px] text-sm leading-normal text-warn-text">
+                  받아쓰기 엔진이 연결되지 않았습니다. 지금 시작하면 엔진이 연결되기 전 소리는 받아쓰지 못할 수
+                  있습니다
+                </p>
+              )}
             </>
           )}
 

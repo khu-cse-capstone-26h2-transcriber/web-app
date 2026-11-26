@@ -1,6 +1,13 @@
 // 사이드바 내용(T38). 브랜드, 녹음·히스토리 메뉴, 최근 녹음, 아래쪽 서버 상태를 차례로 그린다.
 // 넓은 화면에서는 왼쪽에 늘 두고, 좁은 화면에서는 같은 내용을 서랍으로 연다(Layout.tsx).
-import { APP_NAME, formatStartedAt, type Health, type Session, type SessionSummary } from '@app/shared';
+import {
+  APP_NAME,
+  type EngineState,
+  formatStartedAt,
+  type Health,
+  type Session,
+  type SessionSummary,
+} from '@app/shared';
 import { NavLink } from 'react-router';
 import type { ApiState } from '../api/useApiData';
 import { ElapsedTime } from './ElapsedTime';
@@ -29,6 +36,27 @@ export function ServerStatus({ health, className }: { health: ApiState<Health>; 
     <span className={`flex min-w-0 items-center gap-2 text-muted ${className ?? ''}`}>
       <span className={`size-2 flex-none rounded-full ${ok ? 'bg-ok' : 'bg-warn'}`} />
       <span className="truncate">{ok ? '서버 정상' : '서버 확인 중'}</span>
+    </span>
+  );
+}
+
+// 기기 받아쓰기 엔진 상태(T37)의 점 색, 글, 글 색.
+const ENGINE_LINES: Record<EngineState, { dot: string; label: string; text: string }> = {
+  ready: { dot: 'bg-ok', label: '받아쓰기 엔진 정상', text: 'text-muted' },
+  connected: { dot: 'bg-warn', label: '받아쓰기 엔진 준비 중', text: 'text-muted' },
+  disconnected: { dot: 'bg-warn', label: '받아쓰기 엔진 연결 끊김', text: 'text-muted' },
+  error: { dot: 'bg-rec', label: '받아쓰기 엔진 오류', text: 'text-rec-text' },
+};
+
+// 기기 받아쓰기 엔진 상태를 서버 상태 아래에 점과 글로 보인다(T37).
+// 서버가 엔진 상태를 모르거나(mock, 데몬 engine_path 꺼짐) 서버 확인이 실패하면 숨긴다.
+function EngineStatusLine({ health }: { health: ApiState<Health> }) {
+  if (health.status !== 'success' || !health.data.engine) return null;
+  const line = ENGINE_LINES[health.data.engine.state];
+  return (
+    <span className={`flex min-w-0 items-center gap-2 ${line.text}`}>
+      <span className={`size-2 flex-none rounded-full ${line.dot}`} />
+      <span className="truncate">{line.label}</span>
     </span>
   );
 }
@@ -116,8 +144,9 @@ export function Sidebar({ health, recent, activeSession, onClose }: SidebarProps
         </section>
       )}
 
-      <div className="mt-auto flex border-t border-line px-2.5 pt-2.5 text-xs">
+      <div className="mt-auto flex flex-col gap-1.5 border-t border-line px-2.5 pt-2.5 text-xs">
         <ServerStatus health={health} />
+        <EngineStatusLine health={health} />
       </div>
     </div>
   );

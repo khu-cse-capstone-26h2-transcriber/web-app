@@ -100,16 +100,18 @@ speech-transcriber/
 │  │  │  └─ 003_device_session.sql  # sessions.device_session_id 컬럼 (T20)
 │  │  └─ src/
 │  │     ├─ index.ts          # 진입점 (listen, 남은 세션 정리, 종료 처리)
-│  │     ├─ app.ts            # Express 앱 조립 (/health, /api/sessions, /api/device/sessions, 웹앱 빌드, 404·에러 처리)
+│  │     ├─ app.ts            # Express 앱 조립 (/health, /api/sessions, /api/device/sessions·engine, 웹앱 빌드, 404·에러 처리)
 │  │     ├─ config/
 │  │     │  └─ env.ts         # 환경변수 로더 (STT_MODE와 실험용 엔진 경로 포함)
 │  │     ├─ db/
 │  │     │  ├─ pool.ts        # pg 연결 풀
 │  │     │  └─ migrate.ts     # 마이그레이션 실행 스크립트
 │  │     ├─ device/           # 기기(audiostackd) 결과 수신 (T20, web-app PR #1)
-│  │     │  ├─ routes.ts      # 수신 경로 3개. 2xx나 503으로만 답함
+│  │     │  ├─ routes.ts      # 수신 경로 3개와 엔진 상태 경로(T37). 2xx나 503으로만 답함
 │  │     │  ├─ ingest.ts      # 기기 세션을 서버 세션에 잇기 (세션 교체, 늦은 final 30초)
-│  │     │  └─ convert.ts     # 기기 결과 한 건을 SttEvent로 (segmentId, 시각, 빈 final 버림)
+│  │     │  ├─ convert.ts     # 기기 결과 한 건을 SttEvent로 (segmentId, 시각, 빈 final 버림)
+│  │     │  ├─ control.ts     # 웹 버튼을 데몬 ctrl.sock의 session start·stop으로 (web-app PR #2, BUSY는 503 T37)
+│  │     │  └─ engine.ts      # 기기 받아쓰기 엔진의 마지막 상태, 바뀔 때 스트림에 알림 (T37)
 │  │     ├─ export/
 │  │     │  └─ format.ts      # 히스토리 내보내기 포매터 (txt, md). 시각·길이·상태 표시는 shared의 format.ts
 │  │     ├─ http/
@@ -144,15 +146,16 @@ speech-transcriber/
 │        │  ├─ useActiveSessionPolling.ts # 진행 중인 녹음을 2초마다 확인 (녹음 화면 밖, T39)
 │        │  ├─ useApiData.ts  # 화면에서 API 하나를 불러 쓰는 훅 (다시 불러오는 동안 직전 결과를 두는 선택, T40)
 │        │  ├─ useRecentSessions.ts # 사이드바 최근 녹음 (T38)
-│        │  ├─ useServerHealth.ts   # /health를 30초마다(실패하면 5초마다) 다시 확인하는 훅
+│        │  ├─ useServerHealth.ts   # /health를 30초마다(실패하거나 엔진이 준비되지 않았으면 5초마다) 다시 확인하는 훅
 │        │  └─ useSessionStream.ts  # 세션 스트림(SSE)을 구독해 자막 상태로 쓰는 훅, 끊김 감지와 다시 연결
 │        ├─ components/
 │        │  ├─ ConnectionBanner.tsx # 자막 스트림 연결 배너 (끊김 노란 띠, 다시 연결됨 초록 띠)
 │        │  ├─ DownloadButtons.tsx  # 히스토리 상세의 txt(흰)·md(어두운) 내려받기 버튼
 │        │  ├─ ElapsedTime.tsx # 녹음이 흐른 시간 (녹음 화면, 사이드바) (T39)
+│        │  ├─ EngineBanner.tsx # 녹음 중 받아쓰기 엔진 배너 (끊김·오류·준비 중 노란 띠, 다시 연결됨 초록 띠) (T37)
 │        │  ├─ icons.tsx      # 확정안 아이콘과 브랜드 표시 (T38)
 │        │  ├─ Layout.tsx     # 공통 틀 (넓은 화면 사이드바, 좁은 화면 위쪽 막대와 서랍) (T38)
-│        │  ├─ Sidebar.tsx    # 사이드바 내용 (브랜드, 메뉴, 최근 녹음, 서버 상태) (T38)
+│        │  ├─ Sidebar.tsx    # 사이드바 내용 (브랜드, 메뉴, 최근 녹음, 서버 상태, 엔진 상태 T37) (T38)
 │        │  ├─ StatusBadge.tsx # 녹음 상태 표시 (종료됨 초록, 중단됨 노랑, 녹음 중 빨강) (T40)
 │        │  └─ Transcript.tsx # 실시간 자막 (최신일수록 크고 밝은 단계, 흐린 partial과 커서, 자동 스크롤, 읽는 중 밝게)
 │        └─ pages/            # 녹음, 히스토리 목록·상세, 없는 주소 화면
@@ -160,9 +163,10 @@ speech-transcriber/
 │  └─ shared/                 # @app/shared — 서버·웹 공용 타입과 상수
 │     └─ src/
 │        ├─ index.ts
+│        ├─ engine.ts         # EngineState, EngineStatus 타입 (기기 받아쓰기 엔진 상태, T37)
 │        ├─ export.ts         # ExportFormat 타입, EXPORT_FORMATS (내보내기 형식)
 │        ├─ format.ts         # 시작 시각, 문장 앞 시각, 녹음 길이, 상태 이름 (내보내기 파일과 히스토리 화면이 같이 씀)
-│        ├─ health.ts         # Health 타입 (/health 응답, 기기 버튼이 있는지, T43)
+│        ├─ health.ts         # Health 타입 (/health 응답, 기기 버튼이 있는지 T43, 엔진 상태 T37)
 │        ├─ segment.ts        # Segment 타입 (저장된 세그먼트)
 │        ├─ session.ts        # Session, SessionSummary 타입
 │        ├─ stream.ts         # SessionStreamMessage 타입, heartbeat 간격
@@ -174,7 +178,7 @@ speech-transcriber/
    └─ logs/                   # 일자별 작업 기록 (YYYY-MM-DD.md)
 ```
 
-단위 테스트는 테스트하는 파일 옆에 `*.test.ts`로 둡니다(T17). 지금은 `packages/shared/src/format.test.ts`, `apps/server/src/export/format.test.ts`, `apps/server/src/sessions/routes.test.ts`·`manager.test.ts`, `apps/server/src/device/convert.test.ts`(T20), `apps/web/src/api/useSessionStream.test.ts` 여섯 개입니다.
+단위 테스트는 테스트하는 파일 옆에 `*.test.ts`로 둡니다(T17). 지금은 `packages/shared/src/format.test.ts`, `apps/server/src/export/format.test.ts`, `apps/server/src/sessions/routes.test.ts`·`manager.test.ts`, `apps/server/src/device/convert.test.ts`(T20)·`control.test.ts`(web-app PR #2, `BUSY` T37), `apps/web/src/api/useSessionStream.test.ts` 일곱 개입니다.
 
 ## 실행 방법
 
@@ -226,6 +230,8 @@ npm run dev:server
 
 서버 상태는 `/health`를 불러 `서버 정상`(초록 점), `서버 확인 중`(노란 점), 또는 빨간 점과 `서버: DB에 연결하지 못했습니다`, `서버: 서버에 연결하지 못했습니다`, `서버: 서버가 답하지 않습니다` 중 하나로 보여 줍니다. 웹앱을 열 때, 그 뒤 30초마다, 녹음 화면의 자막 스트림이 다시 연결될 때 다시 확인합니다(T15). 확인이 실패하면 성공할 때까지 5초마다 다시 확인하므로, 서버가 다시 켜지면 새로고침하지 않아도 늦어도 5초 안에 `서버 정상`으로 돌아옵니다. `/health`가 5초 안에 답하지 않으면(서버가 멈춤) `서버가 답하지 않습니다`로 보입니다(T25). 다시 확인하는 동안에는 직전 결과를 그대로 보여 줍니다.
 
+서버 상태 아래에는 기기 받아쓰기 엔진의 상태(`/health`의 `engine`)가 한 줄 더 나옵니다(T37). `받아쓰기 엔진 정상`(초록 점), `받아쓰기 엔진 준비 중`·`받아쓰기 엔진 연결 끊김`(노란 점), `받아쓰기 엔진 오류`(빨간 점과 빨간 글)입니다. 서버가 엔진 상태를 모르거나(mock, 데몬 `engine_path` 꺼짐, 서버를 켠 뒤 아직 알림 없음) 서버 확인이 실패하면 이 줄은 숨습니다. 좁은 화면의 위쪽 막대에는 서버 상태만 있고, 엔진 줄은 서랍에서 봅니다. 엔진이 `ready`가 아니라고 알려 온 동안에는 30초 대신 5초마다 다시 확인하고, 녹음 화면이 스트림으로 엔진 상태가 바뀐 것을 받으면 바로 다시 확인합니다.
+
 녹음 화면(T13)은 화면을 열 때 `GET /api/sessions/active`로 진행 중인 녹음을 확인합니다. 녹음 중이면 위쪽 상태 줄에 빨간 `녹음 중` 알약, 큰 흐른 시간, `#12 · 2026-11-18 14:05 시작`, '녹음 종료' 버튼을 보여 줍니다. 아니면 가운데에 점선 원과 마이크, `녹음하고 있지 않습니다`, 안내 두 줄, '녹음 시작' 버튼을 보여 줍니다(T39, 확정안 F-1·F-2). 넓은 화면 맨 아래에는 안내 줄과 녹음 중 `문장 N개`가 있습니다. 좁은 화면은 상태 줄에 알약·시간·`#12`만 두고 '녹음 종료'를 맨 아래 넓은 버튼으로 둡니다(F-5). 안내 문구(이미 진행 중, 다른 녹음으로 바뀜, 이미 끝남)는 노랑, 실패 문구는 빨강입니다.
 
 버튼 모양과 안내는 기기에 물리 녹음 버튼이 있는지(`/health`의 `deviceButton`, 서버 `.env`의 `DEVICE_BUTTON`)에 따라 다릅니다(T43). 틀이 서버 상태를 확인할 때 함께 받고, 확인이 실패하는 동안에는 마지막 값을 둡니다. 한 번도 받지 못했으면 버튼 없음으로 봅니다.
@@ -246,6 +252,8 @@ npm run dev:server
 | 웹 버튼 녹음 중 기기가 새 세션을 시작함 | 서버가 웹 버튼 세션을 `interrupted`로 닫음. 끊김 배너가 잠깐 보인 뒤 같은 화면에 새 녹음과 `#5 녹음이 끝나, 진행 중인 녹음(#6)을 보여 줍니다`. 새 녹음이 끝나면 `/history/6` (T20) |
 | 시작했는데 이미 녹음 중 (`409`) | 진행 중인 녹음을 다시 확인해 보여 주고 `이미 진행 중인 녹음이 있어 그 녹음을 보여 줍니다` |
 | 종료했는데 이미 끝남 (`409`, `404`) | 다시 확인하고 `이미 끝난 녹음입니다 (#12)` |
+| 시작했는데 기기가 바쁨 (`503` `DEVICE_BUSY`, 데몬 `BUSY backend queue full`) | `녹음을 시작하지 못했습니다: 기기에 서버로 보내지 못한 결과가 밀려 있습니다. 잠시 뒤 다시 시도해 주세요`. 서버 기록 `[device] session start → 바쁨: …` (T37) |
+| 대기 중 받아쓰기 엔진이 `disconnected`·`error` (`/health`) | '녹음 시작' 아래 노란 `받아쓰기 엔진이 연결되지 않았습니다. 지금 시작하면 엔진이 연결되기 전 소리는 받아쓰지 못할 수 있습니다`. 시작 버튼은 막지 않음 (T37) |
 | 시작했는데 기기에 닿지 못함 (`503` `DEVICE_UNAVAILABLE`) | `녹음을 시작하지 못했습니다: 기기에 연결하지 못했습니다. 기기의 녹음 프로그램이 켜져 있는지 확인해 주세요`. 이유(소켓 경로가 든 `connect ENOENT` 등)는 서버 기록 `[device] session start → 연결 실패: …`에만 (T43) |
 | 시작·종료 중 DB가 꺼짐 (`503`) | `녹음을 시작하지 못했습니다: DB에 연결하지 못했습니다`, 또는 `녹음을 종료하지 못했습니다: … 잠시 뒤 다시 종료해 주세요`. 종료 실패 때는 녹음 중으로 남아 다시 누를 수 있음 |
 | 서버가 꺼짐 | `녹음 상태를 확인하지 못했습니다: 서버에 연결하지 못했습니다`와 '다시 확인' 버튼 |
@@ -272,6 +280,16 @@ npm run dev:server
 | '지금 다시 연결' | 기다리던 시도를 바로 함 |
 | 다시 연결됨 | `다시 연결되었습니다`를 3초 보이고 숨김. 서버가 지금까지의 final을 다시 보내 빠진 문장이 채워짐(같은 번호는 덮어써서 줄이 늘지 않음). 위쪽 서버 상태도 다시 확인 |
 | 끊긴 사이에 녹음이 끝남(기기 버튼, curl) 또는 서버가 다시 켜져 `interrupted`로 닫힘 | 다음 시도에서 `/history/:id`로 이동. 다만 그때 다른 녹음이 진행 중이고 '녹음 종료'를 누른 것이 아니면, 히스토리로 가지 않고 그 녹음을 이어 보임 (T20) |
+
+녹음 중에는 기기 받아쓰기 엔진 상태도 스트림의 `engine` 메시지로 받아, 실시간 연결 배너 아래에 같은 모양의 배너로 보입니다(T37). 녹음과 자막, '녹음 종료'는 그대로입니다. 엔진이 끊겨도 데몬이 세션을 유지하고, 엔진이 다시 붙으면 최근 10초부터 이어서 받아쓰기 때문입니다.
+
+| 엔진 상태 | 배너 |
+| --- | --- |
+| `disconnected` | 노란 `받아쓰기 엔진 연결이 끊겼습니다. 녹음은 계속되고, 엔진이 다시 연결되면 이어서 받아씁니다` |
+| `error` | 노란 `받아쓰기 엔진에 오류가 났습니다. 엔진이 다시 켜지면 이어서 받아씁니다` (오류 이유는 서버 기록에만) |
+| `connected` | 노란 `받아쓰기 엔진을 준비하는 중…` |
+| 위 셋 뒤의 `ready` | 초록 `받아쓰기 엔진이 다시 연결되었습니다`를 3초 보이고 숨김 |
+| 모름(mock 등) | 없음 |
 
 다시 연결을 `EventSource` 기본 동작에 맡기지 않는 이유는 '실시간 스트림' 절에 있습니다.
 
@@ -335,7 +353,7 @@ curl localhost:3000/api/sessions/active           # 진행 중인 세션
 curl -X POST localhost:3000/api/sessions/1/stop   # 종료 (1은 시작할 때 받은 id)
 ```
 
-기기(물리 버튼)로 시작한 녹음은 아래 '기기 결과 수신 경로'로 들어옵니다. `DEVICE_CTRL_SOCKET`이 있으면 웹 버튼(`POST /api/sessions`, `/stop`)이 데몬 `ctrl.sock`에 `session start`·`session stop`을 보냅니다(web-app PR #2, T27 보드 확인). 기기에 닿지 못하면 시작은 `503` `DEVICE_UNAVAILABLE`, 기기가 거절하면 `502` `DEVICE_ERROR`이고 둘 다 서버 기록에 남습니다(T43). 종료 때 기기에 닿지 못하면 서버에서 닫습니다. 보드의 데몬은 대기 상태(`--idle` 또는 `[session] autostart = false`)로 켜야 합니다.
+기기(물리 버튼)로 시작한 녹음은 아래 '기기 결과 수신 경로'로 들어옵니다. `DEVICE_CTRL_SOCKET`이 있으면 웹 버튼(`POST /api/sessions`, `/stop`)이 데몬 `ctrl.sock`에 `session start`·`session stop`을 보냅니다(web-app PR #2, T27 보드 확인). 기기에 닿지 못하면 시작은 `503` `DEVICE_UNAVAILABLE`, 데몬이 서버로 보낼 대기열이 차 `BUSY backend queue full`로 답하면 `503` `DEVICE_BUSY`(T37), 그 밖에 기기가 거절하면 `502` `DEVICE_ERROR`이고 모두 서버 기록에 남습니다(T43). 종료 때 기기에 닿지 못하면 서버에서 닫습니다. 보드의 데몬은 대기 상태(`--idle` 또는 `[session] autostart = false`)로 켜야 합니다.
 
 ## 기기 결과 수신 경로
 
@@ -346,8 +364,15 @@ curl -X POST localhost:3000/api/sessions/1/stop   # 종료 (1은 시작할 때 �
 | `POST /api/device/sessions` `{ session_id, … }` | 기기 세션을 서버 세션(정수 번호)에 잇습니다 | `201`과 `sessionId`. 같은 통지를 다시 받으면 `201` `already known` |
 | `POST /api/device/sessions/:deviceId/transcripts` `{ seq, transcript }` | 결과 한 건을 `SttEvent`로 바꿔 세션에 넣습니다 | `202`와 `segmentId`. 버린 것은 `202`와 `ignored`(이미 받은 `seq`, 빈 final, 모르는 `type`, 모르는 기기 세션 등) |
 | `POST /api/device/sessions/:deviceId/end` | 세션을 `ended`로 닫습니다 | `200`. 모르는 기기 세션도 `200` |
+| `POST /api/device/engine` `{ event, session_id, at[, status] }` | 엔진 상태(`connected`, `ready`, `disconnected`, `error`)를 메모리에 두고 `/health`와 녹음 스트림으로 알립니다 (T37) | `202`와 `engine`. 모르는 `event`는 `202`와 `ignored` |
 
-- **데몬은 2xx가 아니면 같은 요청을 맨 앞에 두고 계속 다시 보냅니다.** 그래서 서버는 2xx나 DB 장애의 `503` `DB_UNAVAILABLE`로만 답합니다. 본문이 JSON이 아니면 `400`입니다(알려진 것).
+- **데몬은 2xx면 끝내고, `503`과 연결 실패만 3초 뒤 같은 요청을 맨 앞에 두고 다시 보내며, `4xx` 등 나머지는 버립니다**(`audio-stack` `32124c7`, HW-5. 그 전에는 2xx가 아니면 모두 다시 보냄). 그래서 서버는 받은 것은 2xx로, 잠깐 받을 수 없을 때(DB 장애)만 `503` `DB_UNAVAILABLE`로 답합니다. 본문이 JSON이 아니면 `400`입니다(알려진 것, 데몬은 버림).
+- **엔진 상태 경로는 데몬 설정 `[backend] engine_path`에 넣어야 켜집니다**(기본은 꺼짐). 보드 설정은 T35에서 합니다. 데몬은 엔진 소켓이 붙거나 끊길 때 `connected`·`disconnected`, 엔진의 `ENGINE_STATUS`가 `ready`·`error`일 때 보내고, `status`에 엔진이 보낸 본문(`error`면 `message`)이 들어갑니다. 서버는 마지막 상태(`state`, `at`)만 메모리에 두므로, 서버를 다시 켜면 다음 알림까지 모릅니다. 데몬이 죽으면 알림이 오지 않아 마지막 값이 남습니다.
+
+```bash
+curl -X POST localhost:3000/api/device/engine -H 'Content-Type: application/json' \
+  -d '{"event":"disconnected","session_id":"","at":"2026-11-26T01:00:00Z"}'   # 202 {"engine":{"state":"disconnected",…}}
+```
 - **웹 버튼 세션이 진행 중일 때 기기 세션이 시작되면** 웹 버튼 세션을 `interrupted`로 닫고 기기 세션을 받습니다.
 - **기기가 세션을 바꾸면**(`session rotate`) 앞 세션을 `ended`로 닫고, 그 기기 세션의 늦은 final을 30초 동안 DB에만 저장합니다(partial은 버림).
 - **`/end`가 DB 장애로 실패하면** 세션을 녹음 중으로 남겨, 데몬이 다시 보낸 `/end`가 종료를 다시 시도합니다. DB가 돌아오면 밀린 final을 쓴 뒤 `ended`로 닫힙니다(T20).
@@ -368,6 +393,7 @@ curl -X POST localhost:3000/api/sessions/1/stop   # 종료 (1은 시작할 때 �
 | `partial`, `final` | STT가 이벤트를 낼 때마다 | `SttEvent` 그대로 (아래 'STT 이벤트' 참고) |
 | `heartbeat` | 접속한 뒤 15초마다 (`STREAM_HEARTBEAT_MS`) | 없음. 연결이 살아 있다는 표시입니다 |
 | `ended` | 세션 종료가 성공했을 때 | `session`: 닫힌 세션. 이 메시지 뒤에 서버가 스트림을 닫습니다 |
+| `engine` | 접속할 때 서버가 엔진 상태를 알고 있으면 지금까지의 final 뒤에 한 번, 그 뒤로 기기가 엔진 상태를 알릴 때마다 (T37) | `engine`: `{ state, at }` (`EngineStatus`). SSE `id`는 없습니다 |
 
 ```text
 data: {"type":"partial","segmentId":0,"text":"안녕하세요","startMs":0,"endMs":200}
@@ -401,7 +427,7 @@ source.onmessage = (event) => {
 ```
 
 - **접속하면 그 세션의 지금까지의 final이 먼저 옵니다**(T09). 그 뒤로 실시간 이벤트가 이어집니다. 녹음 도중에 접속하거나 새로고침해도 스트림만으로 지금까지의 문장을 채울 수 있습니다. 말하던 중이던 partial은 다시 오지 않고, 다음 partial이 그 줄을 채웁니다.
-- **final에는 SSE `id`로 `segmentId`가 붙습니다.** partial, heartbeat, `ended`에는 붙지 않습니다. `EventSource`는 다시 접속할 때 마지막으로 받은 번호를 `Last-Event-ID` 헤더로 스스로 보내고, 서버는 그 번호 뒤의 final만 먼저 보냅니다. 웹앱 코드에서 따로 할 일은 없습니다.
+- **final에는 SSE `id`로 `segmentId`가 붙습니다.** partial, heartbeat, `ended`, `engine`에는 붙지 않습니다. `EventSource`는 다시 접속할 때 마지막으로 받은 번호를 `Last-Event-ID` 헤더로 스스로 보내고, 서버는 그 번호 뒤의 final만 먼저 보냅니다. 웹앱 코드에서 따로 할 일은 없습니다.
 - **다시 보낼 final은 서버 메모리에 있습니다.** DB가 꺼져 있어도 다시 접속할 수 있습니다. 세션이 끝나면 버리고, 지난 세션은 히스토리 API(T10)로 봅니다.
 - **여러 곳에서 동시에 접속할 수 있고**, 모두 같은 이벤트를 받습니다.
 - **종료가 실패하면**(예: DB가 꺼짐) 스트림은 닫히지 않고 heartbeat만 옵니다. 다시 종료해 성공하면 `ended`가 옵니다.

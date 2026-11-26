@@ -5,6 +5,7 @@
 // final에는 SSE id로 segmentId를 붙인다. 다시 접속할 때 마지막으로 받은 final의 segmentId를
 // Last-Event-ID로 보내면 그 뒤의 final만 먼저 온다. 브라우저 EventSource는 이 헤더를 스스로 보낸다.
 // 웹앱은 같은 segmentId가 다시 와도 덮어쓰면 된다.
+import type { EngineStatus } from './engine';
 import type { Session } from './session';
 import type { SttEvent } from './stt';
 
@@ -17,4 +18,6 @@ export type SessionStreamMessage =
   // 세션이 끝났다. 이 메시지 뒤에 서버가 스트림을 닫는다.
   | { type: 'ended'; session: Session }
   // 연결이 살아 있음을 알린다. 다른 내용은 없다.
-  | { type: 'heartbeat' };
+  | { type: 'heartbeat' }
+  // 기기 받아쓰기 엔진의 상태(T37). 접속할 때 알고 있으면 final 뒤에 한 번, 그 뒤로 바뀔 때마다 온다.
+  | { type: 'engine'; engine: EngineStatus };
