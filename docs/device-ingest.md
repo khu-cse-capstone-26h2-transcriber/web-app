@@ -12,9 +12,7 @@ feed_wav.py(데몬 대신) ─AUDIO→ stt-engine(ONNX) ─RESULT→ feed_wav.py
 
 ```bash
 git clone https://github.com/khu-cse-capstone-26h2-transcriber/stt-engine.git
-git clone https://github.com/khu-cse-capstone-26h2-transcriber/audio-stack.git
-# --backend-prefix가 audio-stack에 병합되기 전에는 그 브랜치를 받습니다 (아래 '알아 둘 것')
-git -C audio-stack fetch https://github.com/v33jy/audio-stack.git feat/feed-wav-backend-paths && git -C audio-stack checkout FETCH_HEAD
+git clone https://codeberg.org/piscis_austrinus/audio-stack.git   # 하드웨어 파트의 작업 저장소 (2026-11-16 답, HW-6)
 python3 -m venv stt-venv && stt-venv/bin/pip install numpy onnxruntime
 mkdir onnx && gh release download v0.1 -R khu-cse-capstone-26h2-transcriber/stt-engine -p '*.onnx' -D onnx   # 약 1.1 GB
 ```
@@ -40,5 +38,5 @@ cd stt-engine && WHISPER_RUNNER="../stt-venv/bin/python fake_runner.py" ../stt-v
 ## 알아 둘 것
 
 - 녹음 중에 웹의 종료 버튼을 누르면 서버 세션만 닫히고 엔진은 계속 보냅니다. 그 뒤 결과는 서버가 버립니다(T27 전까지).
-- 실제 데몬에서는 `audiostack.conf`의 `[backend]` 세 경로를 `/api/device/sessions`로 바꿉니다(`docs/guides/T19.md` '수신 경로').
-- `--backend-prefix`는 [audio-stack PR #2](https://github.com/khu-cse-capstone-26h2-transcriber/audio-stack/pull/2)로 추가하는 옵션입니다. 병합되면 위의 `fetch`, `checkout` 줄은 빼도 됩니다.
+- 실제 데몬은 저장소 기본값이 이미 앱 경로(`/api/device/sessions`)라 바꿀 것이 없습니다(Codeberg `3a03c28`, HW-1).
+- `--backend-prefix`는 Codeberg `main`에 들어 있습니다(`f782c22`). GitHub 조직 저장소의 [PR #2](https://github.com/khu-cse-capstone-26h2-transcriber/audio-stack/pull/2)는 열린 채입니다.
