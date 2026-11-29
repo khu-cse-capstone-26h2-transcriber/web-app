@@ -9,6 +9,7 @@ export {
   SESSION_STATUS_LABELS,
   formatDuration,
   formatOffset,
+  formatRecordingTitle,
   formatStartedAt,
   recordingLengthMs,
 } from './format';

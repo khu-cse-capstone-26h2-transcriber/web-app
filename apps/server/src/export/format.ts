@@ -5,6 +5,7 @@ import {
   SESSION_STATUS_LABELS,
   formatDuration,
   formatOffset,
+  formatRecordingTitle,
   formatStartedAt,
   recordingLengthMs,
   type ExportFormat,
@@ -35,7 +36,7 @@ function headerFields(session: Session, segments: Segment[]): [string, string][]
 }
 
 export function formatTxt(session: Session, segments: Segment[]): string {
-  const lines = [`녹음 #${session.id}`];
+  const lines = [formatRecordingTitle(session.startedAt)];
   for (const [label, value] of headerFields(session, segments)) lines.push(`${label}: ${value}`);
   lines.push('');
   if (segments.length === 0) lines.push(EMPTY_BODY);
@@ -46,7 +47,7 @@ export function formatTxt(session: Session, segments: Segment[]): string {
 }
 
 export function formatMd(session: Session, segments: Segment[]): string {
-  const lines = [`# 녹음 #${session.id}`, ''];
+  const lines = [`# ${formatRecordingTitle(session.startedAt)}`, ''];
   for (const [label, value] of headerFields(session, segments)) lines.push(`- ${label}: ${value}`);
   lines.push('', '## 내용', '');
   if (segments.length === 0) lines.push(EMPTY_BODY);

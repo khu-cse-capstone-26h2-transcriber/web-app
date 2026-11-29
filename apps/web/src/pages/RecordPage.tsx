@@ -61,6 +61,17 @@ function NoticeText({ notice }: { notice: Notice }) {
   );
 }
 
+// 상태 줄의 시작 시각. 좁은 화면에서는 한 줄에 들어가도록 날짜를 빼고 시각만 보인다.
+function StartedAt({ startedAt }: { startedAt: string }) {
+  const [date, time] = formatStartedAt(startedAt).split(' ');
+  return (
+    <>
+      <span className="hidden md:inline">{date} </span>
+      {time} 시작
+    </>
+  );
+}
+
 export function RecordPage() {
   const navigate = useNavigate();
   const { recheckServer, reportActiveSession, deviceButton, engine } = useOutletContext<LayoutContext>();
@@ -252,7 +263,7 @@ export function RecordPage() {
               <ElapsedTime startedAt={live.session.startedAt} />
             </span>
             <span className="ml-auto text-sm text-muted tabular-nums md:ml-0">
-              {formatStartedAt(live.session.startedAt)} 시작
+              <StartedAt startedAt={live.session.startedAt} />
             </span>
             {stopButton(live.session, 'hidden flex-none md:ml-auto md:flex')}
           </div>

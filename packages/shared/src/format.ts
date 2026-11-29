@@ -28,6 +28,11 @@ export function formatStartedAt(iso: string): string {
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
 }
 
+// 녹음의 제목. 히스토리 상세 화면의 제목과 내보낸 파일의 첫 줄이 같이 쓴다(PR #3).
+export function formatRecordingTitle(startedAt: string): string {
+  return `${formatStartedAt(startedAt)} 녹음`;
+}
+
 // ms를 시, 분, 초로 나눈다. 초 아래는 버린다.
 function splitTime(ms: number): { hours: number; minutes: number; seconds: number } {
   const total = Math.floor(ms / 1000);

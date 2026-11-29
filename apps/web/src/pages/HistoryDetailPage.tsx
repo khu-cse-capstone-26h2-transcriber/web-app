@@ -1,11 +1,11 @@
-// 히스토리 상세 화면 ('/history/:id'). 머리말(시작, 길이, 상태)과 내려받기 버튼 아래에 문장을 시각과 함께 보인다.
+// 히스토리 상세 화면 ('/history/:id'). 제목(시작 시각), 길이, 상태와 내려받기 버튼 아래에 문장을 시각과 함께 보인다.
 // 머리말과 문장 앞 시각은 내보내기 파일(T11)과 같은 함수로 써서, 화면과 내려받은 파일의 내용이 같다.
 // 녹음 중인 세션은 그때까지 DB에 저장된 문장만 보인다(T10).
 // 모양은 확정안 F-4를 따른다(T40). 시각은 파일과 달리 괄호 없이 왼쪽 칸에 둔다.
 import {
   formatDuration,
   formatOffset,
-  formatStartedAt,
+  formatRecordingTitle,
   recordingLengthMs,
 } from '@app/shared';
 import type { ReactNode } from 'react';
@@ -32,7 +32,9 @@ function SessionView({ detail }: { detail: SessionDetail }) {
     <>
       <div className="mt-3.5 flex flex-wrap items-end gap-4">
         <div className="min-w-0">
-          <h1 className="text-[26px] font-bold tracking-[-0.6px] md:text-[30px]">{formatStartedAt(session.startedAt)} 녹음</h1>
+          <h1 className="text-[26px] font-bold tracking-[-0.6px] md:text-[30px]">
+            {formatRecordingTitle(session.startedAt)}
+          </h1>
           <div className="mt-3.5 flex flex-wrap items-center gap-2">
             <Chip>길이 {formatDuration(recordingLengthMs(segments))}</Chip>
             <StatusBadge status={session.status} />
